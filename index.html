@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>貪食蛇 - 無限地圖版</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: #12151c;
+      font-family: "Segoe UI", "Microsoft JhengHei", sans-serif;
+      color: #f1f5f9;
+    }
+
+    #gameCanvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      cursor: crosshair;
+    }
+
+    /* 右上角：只顯示積分 */
+    #hud {
+      position: fixed;
+      top: 16px;
+      right: 20px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 2px solid rgba(148, 163, 184, 0.35);
+      border-radius: 12px;
+      padding: 10px 20px;
+      text-align: right;
+      pointer-events: none;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+      z-index: 10;
+      display: none;
+    }
+
+    #hud .score-value {
+      font-size: 32px;
+      font-weight: 800;
+      color: #38bdf8;
+      line-height: 1.1;
+    }
+
+    /* 左上角提示 */
+    #hint {
+      position: fixed;
+      top: 16px;
+      left: 20px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-size: 13px;
+      color: #cbd5e1;
+      pointer-events: none;
+      z-index: 10;
+      display: none;
+    }
+
+    /* 遮罩與視窗 */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(9, 13, 22, 0.82);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 20;
+    }
+
+    /* 只有首次開啟時顯示封面背景 */
+    #startOverlay.with-cover {
+      background: linear-gradient(rgba(9, 13, 22, 0.72), rgba(9, 13, 22, 0.86)),
+                  url("繽紛像素貪食蛇遊戲畫面 (1).png") center / cover no-repeat;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .modal {
+      background: rgba(30, 41, 59, 0.94);
+      border: 2px solid #475569;
+      border-radius: 18px;
+      padding: 26px 32px;
+      width: min(92vw, 520px);
+      text-align: center;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65);
+    }
+
+    .cover-img {
+      width: 100%;
+      max-height: 190px;
+      object-fit: cover;
+      border-radius: 12px;
+      border: 2px solid rgba(148, 163, 184, 0.35);
+      margin-bottom: 14px;
+      display: block;
+    }
+
+    .rules-box {
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin: 0 auto 16px;
+      text-align: left;
+      font-size: 14px;
+      line-height: 1.7;
+      color: #e2e8f0;
+    }
+
+    .rules-box .rules-title {
+      font-weight: 800;
+      color: #38bdf8;
+      margin-bottom: 4px;
+      font-size: 15px;
+    }
+
+    .modal h1 {
+      margin: 0 0 12px;
+      font-size: 26px;
+      letter-spacing: 0.5px;
+    }
+
+    .color-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 12px;
+      margin: 10px 0 22px;
+      justify-items: center;
+    }
+
+    .color-swatch {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 3px solid transparent;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .color-swatch:hover {
+      transform: scale(1.12);
+    }
+
+    .color-swatch.selected {
+      border-color: #ffffff;
+      transform: scale(1.14);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.75);
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 12px 26px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.1s ease, filter 0.15s ease;
+    }
+
+    button:hover {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+
+    button:active {
+      transform: translateY(1px);
+    }
+
+    .btn-primary {
+      background: #22c55e;
+      color: #052e16;
+    }
+
+    .btn-danger {
+      background: #ef4444;
+      color: #ffffff;
+    }
+
+    .btn-secondary {
+      background: #38bdf8;
+      color: #082f49;
+    }
+
+    .lose-title {
+      font-size: 32px;
+      font-weight: 900;
+      color: #f87171;
+      letter-spacing: 1px;
+      margin-bottom: 10px;
+    }
+
+    .final-score {
+      font-size: 20px;
+      color: #facc15;
+      font-weight: 700;
+      margin-bottom: 24px;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- 左上角操控提示 -->
+  <div id="hint">滑鼠操控方向 ｜ 按住 <b>空白鍵</b> 加速 ｜ 避開敵人與炸彈</div>
+
+  <!-- 右上角：只顯示積分 -->
+  <div id="hud">
+    <div class="score-value" id="scoreValue">0</div>
+  </div>
+
+  <!-- 開始 / 封面 / 規則 / 選顏色視窗 -->
+  <div id="startOverlay" class="overlay with-cover">
+    <div class="modal">
+      <img
+        id="coverImg"
+        class="cover-img"
+        src="繽紛像素貪食蛇遊戲畫面 (1).png"
+        alt="繽紛像素貪食蛇遊戲畫面"
+      />
+
+      <div id="rulesBox" class="rules-box">
+        <div class="rules-title">規則：</div>
+        <div>游標控制蛇蛇前進方向</div>
+        <div>按空白鍵 =&gt; 加速</div>
+        <div>吃到炸彈 =&gt; 死亡</div>
+      </div>
+
+      <h1 id="startTitle">選擇蛇的顏色</h1>
+
+      <div class="color-grid" id="colorGrid"></div>
+
+      <div class="btn-row">
+        <button id="startBtn" class="btn-primary">開始遊戲</button>
+        <button id="sameColorBtn" class="btn-secondary hidden">原顏色</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 死亡視窗 -->
+  <div id="gameOverOverlay" class="overlay hidden">
+    <div class="modal">
+      <div class="lose-title">HAHAHAHA.YOU LOSE.</div>
+      <div class="final-score">最終積分：<span id="finalScore">0</span></div>
+      <div class="btn-row">
+        <button id="playAgainBtn" class="btn-danger">PLAY AGAIN</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const hud = document.getElementById("hud");
+    const hint = document.getElementById("hint");
+    const scoreValueEl = document.getElementById("scoreValue");
+
+    const startOverlay = document.getElementById("startOverlay");
+    const coverImg = document.getElementById("coverImg");
+    const rulesBox = document.getElementById("rulesBox");
+    const startTitle = document.getElementById("startTitle");
+    const colorGrid = document.getElementById("colorGrid");
+    const startBtn = document.getElementById("startBtn");
+    const sameColorBtn = document.getElementById("sameColorBtn");
+
+    const gameOverOverlay = document.getElementById("gameOverOverlay");
+    const finalScoreEl = document.getElementById("finalScore");
+    const playAgainBtn = document.getElementById("playAgainBtn");
+
+    // 10 種蛇的顏色
+    const SNAKE_COLORS = [
+      { name: "翠綠", hex: "#22c55e" },
+      { name: "天藍", hex: "#38bdf8" },
+      { name: "亮橘", hex: "#f97316" },
+      { name: "玫瑰粉", hex: "#f43f5e" },
+      { name: "紫羅蘭", hex: "#a855f7" },
+      { name: "金黃", hex: "#facc15" },
+      { name: "青碧", hex: "#14b8a6" },
+      { name: "靛藍", hex: "#6366f1" },
+      { name: "純白", hex: "#f8fafc" },
+      { name: "珊瑚紅", hex: "#fb7185" }
+    ];
+
+    const ENEMY_COLORS = ["#dc2626", "#9333ea", "#ea580c", "#0891b2", "#be123c"];
+
+    // 炸彈音效（請將 15075.wav 放在與本 HTML 相同資料夾）
+    const bombSound = new Audio("15075.wav");
+    bombSound.preload = "auto";
+
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    canvas.width = width;
+    canvas.height = height;
+
+    window.addEventListener("resize", () => {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = width;
+      canvas.height = height;
+    });
+
+    // 遊戲狀態
+    let selectedColor = SNAKE_COLORS[0].hex;
+    let previousColor = SNAKE_COLORS[0].hex;
+    let gameRunning = false;
+    let animId = null;
+
+    // 蛇與攝影機參數（無限地圖世界座標）
+    const SEGMENT_SPACING = 14;
+    const BASE_RADIUS = 11;
+    const GRID_SIZE = 36;
+    const BOMB_RADIUS = 15;
+    const ENEMY_COUNT = 4; // 3-5 隻敵人
+    const SPAWN_RANGE = 820;
+    const DESPAWN_RANGE = 980;
+
+    let units = 1;
+    let score = 0;
+    let medCounter = 0;
+    let smallCounter = 0;
+    let snake = [];
+    let angle = 0;
+    let speedBoost = false;
+    let cam = { x: 0, y: 0 };
+
+    // 滑鼠螢幕座標
+    let mouse = { x: width / 2 + 120, y: height / 2 };
+
+    // 食物、炸彈、敵人
+    let foods = [];
+    let bombs = [];
+    let enemies = [];
+
+    const FOOD_TYPES = {
+      small: { radius: 7, points: 20, color: "#38bdf8", glow: "rgba(56, 189, 248, 0.45)" },
+      medium: { radius: 12, points: 50, color: "#eab308", glow: "rgba(234, 179, 8, 0.45)" },
+      large: { radius: 18, points: 100, color: "#22c55e", glow: "rgba(34, 197, 94, 0.45)" }
+    };
+
+    // 建立顏色選擇器
+    function renderColorOptions() {
+      colorGrid.innerHTML = "";
+      SNAKE_COLORS.forEach((c) => {
+        const swatch = document.createElement("div");
+        swatch.className = "color-swatch" + (c.hex === selectedColor ? " selected" : "");
+        swatch.style.background = c.hex;
+        swatch.title = c.name;
+        swatch.addEventListener("click", () => {
+          selectedColor = c.hex;
+          document.querySelectorAll(".color-swatch").forEach((el) => el.classList.remove("selected"));
+          swatch.classList.add("selected");
+        });
+        colorGrid.appendChild(swatch);
+      });
+    }
+
+    renderColorOptions();
+
+    // 事件監聽
+    window.addEventListener("mousemove", (e) => {
+      mouse.x = e.clientX;
+      mouse.y = e.clientY;
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "Space") {
+        e.preventDefault();
+        speedBoost = true;
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      if (e.code === "Space") {
+        speedBoost = false;
+      }
+    });
+
+    startBtn.addEventListener("click", () => {
+      previousColor = selectedColor;
+      startGame();
+    });
+
+    sameColorBtn.addEventListener("click", () => {
+      selectedColor = previousColor;
+      renderColorOptions();
+      startGame();
+    });
+
+    playAgainBtn.addEventListener("click", () => {
+      gameOverOverlay.classList.add("hidden");
+      // 死掉重玩時：隱藏封面圖片、封面背景與規則框，只顯示選顏色視窗
+      startOverlay.classList.remove("with-cover");
+      coverImg.classList.add("hidden");
+      rulesBox.classList.add("hidden");
+
+      startTitle.textContent = "再選一次顏色或使用原顏色";
+      sameColorBtn.classList.remove("hidden");
+      renderColorOptions();
+      startOverlay.classList.remove("hidden");
+    });
+
+    function playBombSound() {
+      try {
+        bombSound.currentTime = 0;
+        bombSound.play().catch(() => {});
+      } catch (err) {
+        // 忽略瀏覽器音訊播放錯誤
+      }
+    }
+
+    function randomPosAround(cx, cy, minDist, maxDist, forwardBias = false) {
+      let a;
+      if (forwardBias && Math.random() < 0.78) {
+        a = angle + (Math.random() - 0.5) * Math.PI * 1.1;
+      } else {
+        a = Math.random() * Math.PI * 2;
+      }
+      const d = minDist + Math.random() * (maxDist - minDist);
+      return {
+        x: cx + Math.cos(a) * d,
+        y: cy + Math.sin(a) * d
+      };
+    }
+
+    function spawnFood(type, minDist = 140, forwardBias = false) {
+      const spec = FOOD_TYPES[type];
+      const pos = randomPosAround(cam.x, cam.y, minDist, SPAWN_RANGE, forwardBias);
+      foods.push({
+        type,
+        x: pos.x,
+        y: pos.y,
+        radius: spec.radius,
+        points: spec.points,
+        color: spec.color,
+        glow: spec.glow
+      });
+    }
+
+    function spawnBomb(minDist = 260, forwardBias = false) {
+      const pos = randomPosAround(cam.x, cam.y, minDist, SPAWN_RANGE, forwardBias);
+      bombs.push({
+        x: pos.x,
+        y: pos.y,
+        radius: BOMB_RADIUS
+      });
+    }
+
+    function spawnEnemy(index, forwardBias = false) {
+      const pos = randomPosAround(cam.x, cam.y, 340, 740, forwardBias);
+      const a = Math.random() * Math.PI * 2;
+      const segCount = 8 + Math.floor(Math.random() * 8);
+      const segments = [];
+      for (let i = 0; i < segCount; i++) {
+        segments.push({
+          x: pos.x - Math.cos(a) * i * SEGMENT_SPACING,
+          y: pos.y - Math.sin(a) * i * SEGMENT_SPACING
+        });
+      }
+      enemies.push({
+        segments,
+        angle: a,
+        speed: 2.6 + Math.random() * 1.4,
+        turnTimer: 20 + Math.floor(Math.random() * 40),
+        turnSpeed: 0,
+        color: ENEMY_COLORS[index % ENEMY_COLORS.length]
+      });
+    }
+
+    function maintainWorld() {
+      const head = snake[0];
+
+      foods = foods.filter((f) => Math.hypot(f.x - head.x, f.y - head.y) < DESPAWN_RANGE);
+      const countByType = { small: 0, medium: 0, large: 0 };
+      foods.forEach((f) => countByType[f.type]++);
+      while (countByType.small < 12) {
+        spawnFood("small", 220, true);
+        countByType.small++;
+      }
+      while (countByType.medium < 8) {
+        spawnFood("medium", 240, true);
+        countByType.medium++;
+      }
+      while (countByType.large < 6) {
+        spawnFood("large", 260, true);
+        countByType.large++;
+      }
+
+      bombs = bombs.filter((b) => Math.hypot(b.x - head.x, b.y - head.y) < DESPAWN_RANGE);
+      while (bombs.length < 14) {
+        spawnBomb(300, true);
+      }
+
+      enemies = enemies.filter((e) => Math.hypot(e.segments[0].x - head.x, e.segments[0].y - head.y) < DESPAWN_RANGE);
+      while (enemies.length < ENEMY_COUNT) {
+        spawnEnemy(Math.floor(Math.random() * ENEMY_COLORS.length), true);
+      }
+    }
+
+    function updateHUD() {
+      scoreValueEl.textContent = score;
+    }
+
+    function startGame() {
+      startOverlay.classList.add("hidden");
+      gameOverOverlay.classList.add("hidden");
+      hud.style.display = "block";
+      hint.style.display = "block";
+
+      units = 1;
+      score = 0;
+      medCounter = 0;
+      smallCounter = 0;
+      speedBoost = false;
+      angle = 0;
+      cam.x = 0;
+      cam.y = 0;
+
+      snake = [];
+      const initialSegments = units * 3 + 2;
+      for (let i = 0; i < initialSegments; i++) {
+        snake.push({ x: -i * SEGMENT_SPACING, y: 0 });
+      }
+
+      foods = [];
+      bombs = [];
+      enemies = [];
+      for (let i = 0; i < 12; i++) spawnFood("small", 120, false);
+      for (let i = 0; i < 8; i++) spawnFood("medium", 140, false);
+      for (let i = 0; i < 6; i++) spawnFood("large", 160, false);
+      for (let i = 0; i < 14; i++) spawnBomb(300, false);
+      for (let i = 0; i < ENEMY_COUNT; i++) spawnEnemy(i, false);
+
+      updateHUD();
+      gameRunning = true;
+      if (animId) cancelAnimationFrame(animId);
+      loop();
+    }
+
+    function addUnit() {
+      units += 1;
+      const tail = snake[snake.length - 1];
+      for (let i = 0; i < 3; i++) {
+        snake.push({ x: tail.x, y: tail.y });
+      }
+    }
+
+    function triggerGameOver(hitBomb = false) {
+      gameRunning = false;
+      if (animId) cancelAnimationFrame(animId);
+
+      if (hitBomb) {
+        playBombSound();
+      }
+
+      finalScoreEl.textContent = score;
+      gameOverOverlay.classList.remove("hidden");
+    }
+
+    function drawGrid() {
+      ctx.fillStyle = "#18202f";
+      ctx.fillRect(0, 0, width, height);
+
+      const offsetX = ((-cam.x + width / 2) % GRID_SIZE + GRID_SIZE) % GRID_SIZE;
+      const offsetY = ((-cam.y + height / 2) % GRID_SIZE + GRID_SIZE) % GRID_SIZE;
+
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
+      ctx.lineWidth = 1;
+
+      ctx.beginPath();
+      for (let x = offsetX; x <= width; x += GRID_SIZE) {
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, height);
+      }
+      for (let y = offsetY; y <= height; y += GRID_SIZE) {
+        ctx.moveTo(0, y);
+        ctx.lineTo(width, y);
+      }
+      ctx.stroke();
+    }
+
+    function drawFoods() {
+      for (const f of foods) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.radius + 4, 0, Math.PI * 2);
+        ctx.fillStyle = f.glow;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.radius, 0, Math.PI * 2);
+        ctx.fillStyle = f.color;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(f.x - f.radius * 0.3, f.y - f.radius * 0.3, f.radius * 0.28, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(255,255,255,0.6)";
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function drawBombs() {
+      for (const b of bombs) {
+        ctx.save();
+        // 引信
+        ctx.strokeStyle = "#d97706";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y - b.radius);
+        ctx.quadraticCurveTo(b.x + 6, b.y - b.radius - 10, b.x + 11, b.y - b.radius - 6);
+        ctx.stroke();
+
+        // 火花
+        ctx.beginPath();
+        ctx.arc(b.x + 11, b.y - b.radius - 6, 4, 0, Math.PI * 2);
+        ctx.fillStyle = "#facc15";
+        ctx.fill();
+
+        // 炸彈本體
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+        ctx.fillStyle = "#0f172a";
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = "#ef4444";
+        ctx.stroke();
+
+        // 危險記號
+        ctx.fillStyle = "#ef4444";
+        ctx.font = "bold 14px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("!", b.x, b.y + 1);
+        ctx.restore();
+      }
+    }
+
+    function drawSingleSnake(segments, color, headAngle, isEnemy = false) {
+      for (let i = segments.length - 1; i >= 0; i--) {
+        const seg = segments[i];
+        const isHead = i === 0;
+        const r = isHead ? BASE_RADIUS + 2 : Math.max(7, BASE_RADIUS - (i / segments.length) * 3);
+
+        ctx.beginPath();
+        ctx.arc(seg.x, seg.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+
+        ctx.lineWidth = isEnemy ? 2 : 1.5;
+        ctx.strokeStyle = isEnemy ? "#000000" : "rgba(0,0,0,0.35)";
+        ctx.stroke();
+
+        if (isHead) {
+          const eyeOffset = 5;
+          const eyeDist = 5;
+          const ex1 = seg.x + Math.cos(headAngle) * eyeOffset + Math.cos(headAngle + Math.PI / 2) * eyeDist;
+          const ey1 = seg.y + Math.sin(headAngle) * eyeOffset + Math.sin(headAngle + Math.PI / 2) * eyeDist;
+          const ex2 = seg.x + Math.cos(headAngle) * eyeOffset + Math.cos(headAngle - Math.PI / 2) * eyeDist;
+          const ey2 = seg.y + Math.sin(headAngle) * eyeOffset + Math.sin(headAngle - Math.PI / 2) * eyeDist;
+
+          ctx.fillStyle = isEnemy ? "#fef08a" : "#ffffff";
+          ctx.beginPath();
+          ctx.arc(ex1, ey1, 3.2, 0, Math.PI * 2);
+          ctx.arc(ex2, ey2, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = isEnemy ? "#991b1b" : "#0f172a";
+          ctx.beginPath();
+          ctx.arc(ex1 + Math.cos(headAngle) * 1.1, ey1 + Math.sin(headAngle) * 1.1, 1.6, 0, Math.PI * 2);
+          ctx.arc(ex2 + Math.cos(headAngle) * 1.1, ey2 + Math.sin(headAngle) * 1.1, 1.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    function update() {
+      const head = snake[0];
+      const moveSpeed = speedBoost ? 7.8 : 4.2;
+
+      // 滑鼠不動時也跟著滑鼠所在方向前進
+      const dx = mouse.x - width / 2;
+      const dy = mouse.y - height / 2;
+      if (Math.hypot(dx, dy) > 4) {
+        angle = Math.atan2(dy, dx);
+      }
+
+      head.x += Math.cos(angle) * moveSpeed;
+      head.y += Math.sin(angle) * moveSpeed;
+
+      // 攝影機跟隨玩家蛇頭（無限地圖）
+      cam.x = head.x;
+      cam.y = head.y;
+
+      // 身體緊密跟隨前一節
+      for (let i = 1; i < snake.length; i++) {
+        const prev = snake[i - 1];
+        const curr = snake[i];
+        const ddx = prev.x - curr.x;
+        const ddy = prev.y - curr.y;
+        const d = Math.hypot(ddx, ddy);
+        if (d > SEGMENT_SPACING) {
+          const ratio = (d - SEGMENT_SPACING) / d;
+          curr.x += ddx * ratio;
+          curr.y += ddy * ratio;
+        }
+      }
+
+      // 更新敵人移動
+      for (const e of enemies) {
+        const eh = e.segments[0];
+        e.turnTimer--;
+        if (e.turnTimer <= 0) {
+          e.turnTimer = 25 + Math.floor(Math.random() * 45);
+          e.turnSpeed = (Math.random() - 0.5) * 0.1;
+        }
+        e.angle += e.turnSpeed;
+        eh.x += Math.cos(e.angle) * e.speed;
+        eh.y += Math.sin(e.angle) * e.speed;
+
+        for (let i = 1; i < e.segments.length; i++) {
+          const prev = e.segments[i - 1];
+          const curr = e.segments[i];
+          const ddx = prev.x - curr.x;
+          const ddy = prev.y - curr.y;
+          const d = Math.hypot(ddx, ddy);
+          if (d > SEGMENT_SPACING) {
+            const ratio = (d - SEGMENT_SPACING) / d;
+            curr.x += ddx * ratio;
+            curr.y += ddy * ratio;
+          }
+        }
+      }
+
+      // 1. 玩家頭碰到任一敵人的身體 -> 玩家死
+      for (const e of enemies) {
+        for (let i = 1; i < e.segments.length; i++) {
+          if (Math.hypot(head.x - e.segments[i].x, head.y - e.segments[i].y) < BASE_RADIUS * 1.8) {
+            triggerGameOver(false);
+            return;
+          }
+        }
+      }
+
+      // 2. 敵人頭碰到玩家身體、別的敵人身體，或吃到炸彈 -> 那隻敵人死
+      const deadEnemyIndices = new Set();
+      for (let i = 0; i < enemies.length; i++) {
+        const e = enemies[i];
+        const eh = e.segments[0];
+
+        // 敵人吃到炸彈 -> 該敵人死
+        let hitBomb = false;
+        for (const b of bombs) {
+          if (Math.hypot(eh.x - b.x, eh.y - b.y) < BASE_RADIUS + b.radius - 2) {
+            hitBomb = true;
+            playBombSound();
+            break;
+          }
+        }
+        if (hitBomb) {
+          deadEnemyIndices.add(i);
+          continue;
+        }
+
+        // 敵人頭碰到玩家身體 -> 該敵人死
+        let hitPlayerBody = false;
+        for (let p = 1; p < snake.length; p++) {
+          if (Math.hypot(eh.x - snake[p].x, eh.y - snake[p].y) < BASE_RADIUS * 1.8) {
+            hitPlayerBody = true;
+            break;
+          }
+        }
+        if (hitPlayerBody) {
+          deadEnemyIndices.add(i);
+          continue;
+        }
+
+        // 敵人頭碰到其他敵人的身體 -> 該敵人死
+        for (let j = 0; j < enemies.length; j++) {
+          if (i === j) continue;
+          const other = enemies[j];
+          for (let s = 1; s < other.segments.length; s++) {
+            if (Math.hypot(eh.x - other.segments[s].x, eh.y - other.segments[s].y) < BASE_RADIUS * 1.8) {
+              deadEnemyIndices.add(i);
+              break;
+            }
+          }
+          if (deadEnemyIndices.has(i)) break;
+        }
+      }
+
+      if (deadEnemyIndices.size > 0) {
+        enemies = enemies.filter((_, idx) => !deadEnemyIndices.has(idx));
+      }
+
+      // 玩家吃到食物判斷（小20、中50、大100）
+      for (let i = foods.length - 1; i >= 0; i--) {
+        const f = foods[i];
+        if (Math.hypot(head.x - f.x, head.y - f.y) < BASE_RADIUS + f.radius + 2) {
+          const type = f.type;
+          score += f.points;
+          updateHUD();
+
+          foods.splice(i, 1);
+          spawnFood(type, 240, true);
+
+          if (type === "large") {
+            addUnit();
+          } else if (type === "medium") {
+            medCounter++;
+            if (medCounter >= 2) {
+              medCounter = 0;
+              addUnit();
+            }
+          } else if (type === "small") {
+            smallCounter++;
+            if (smallCounter >= 3) {
+              smallCounter = 0;
+              addUnit();
+            }
+          }
+        }
+      }
+
+      // 玩家吃到炸彈死亡並播放 15075.wav
+      for (const b of bombs) {
+        if (Math.hypot(head.x - b.x, head.y - b.y) < BASE_RADIUS + b.radius - 2) {
+          triggerGameOver(true);
+          return;
+        }
+      }
+
+      maintainWorld();
+    }
+
+    function loop() {
+      if (!gameRunning) return;
+      update();
+      drawGrid();
+
+      ctx.save();
+      ctx.translate(width / 2 - cam.x, height / 2 - cam.y);
+      drawFoods();
+      drawBombs();
+      for (const e of enemies) {
+        drawSingleSnake(e.segments, e.color, e.angle, true);
+      }
+      drawSingleSnake(snake, selectedColor, angle, false);
+      ctx.restore();
+
+      animId = requestAnimationFrame(loop);
+    }
+
+    // 初始背景預覽
+    drawGrid();
+  </script>
+</body>
+</html>
